@@ -1,0 +1,66 @@
+import network
+import time
+import machine
+from umqtt.robust import MQTTClient
+import ubinascii
+
+# =================CONFIGURATION=================
+WIFI_SSID = "Squigles"
+WIFI_PASS = "Purple941D5!"
+MQTT_BROKER = "broker.hivemq.com"
+# Corrected topic strings
+TOPIC_CMD = b"wyohack/JeremyH/led/command"
+TOPIC_STATUS = b"wyohack/JeremyH/led/status"
+
+# Pin 2 is usually the built-in LED on ESP32 DevKit
+led_pin_num = 2
+led = machine.Pin(led_pin_num, machine.Pin.OUT)
+
+# Unique Client ID based on MAC address
+client_id = b"esp32_led_controller_" + ubinascii.hexlify(machine.unique_id())
+# ===============================================
+
+def connect_wifi():
+    wlan = network.WLAN(network.STA_IF)
+    wlan.active(True)
+    if not wlan.isconnected():
+        print("Connecting to WiFi...")
+        wlan.connect(WIFI_SSID, WIFI_PASS)
+        while not wlan.isconnected():
+            pass
+    print("WiFi Connected:", wlan.ifconfig())
+
+def sub_cb(topic, msg):
+    print(f"Topic: {topic}, Message: {msg}")
+    # Strip whitespace and make uppercase to be safe
+    command = msg.decode('utf-8').strip().upper()
+    
+    if command == "ON":
+        led.value(1) # Try 0 if this doesn't work
+        client.publish(TOPIC_STATUS, b"ON")
+        print("LED ON - Status Published")
+    elif command == "OFF":
+        led.value(0) # Try 1 if this doesn't work
+        client.publish(TOPIC_STATUS, b"OFF")
+        print("LED OFF - Status Published")
+
+def main():
+    global client
+    connect_wifi()
+    client = MQTTClient(client_id, MQTT_BROKER)
+    client.set_callback(sub_cb)
+    client.connect()
+    client.subscribe(TOPIC_CMD)
+    print(f"Connected to {MQTT_BROKER}, subscribed to {TOPIC_CMD}")
+    
+    try:
+        while True:
+            client.wait_msg()
+    except OSError as e:
+        print("Error:", e)
+        time.sleep(5)
+        machine.reset()
+
+if __name__ == "__main__":
+    main()
+
